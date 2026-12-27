@@ -109,6 +109,13 @@ impl Processor {
             );
         }
 
+        // Length of each track on the output timeline, for the chapter marks.
+        let mut track_durations: Vec<f64> = book_folder
+            .tracks
+            .iter()
+            .map(|t| t.quality.duration)
+            .collect();
+
         if book_folder.tracks.len() == 1 {
             // Single file - just convert
             self.ffmpeg
@@ -178,7 +185,12 @@ impl Processor {
 
                     ffmpeg
                         .convert_single_file(&input, &output, &quality, false, encoder)
-                        .await
+                        .await?;
+
+                    // MP3 headers can overstate or merely estimate the length;
+                    // the encoded part is what ends up in the book (issue #40).
+                    let (duration_ms, _) = ffmpeg.probe_duration_and_title(&output).await?;
+                    Ok::<f64, anyhow::Error>(duration_ms as f64 / 1000.0)
                     // Permit automatically released when _permit drops
                 });
 
@@ -188,7 +200,7 @@ impl Processor {
             // Wait for all encoding tasks to complete
             for (i, task) in tasks.into_iter().enumerate() {
                 match task.await {
-                    Ok(Ok(())) => continue,
+                    Ok(Ok(duration)) => track_durations[i] = duration,
                     Ok(Err(e)) => {
                         return Err(e).context(format!("Track {} encoding failed", i));
                     }
@@ -245,7 +257,7 @@ impl Processor {
         tracing::info!("Audio processing complete: {}", output_path.display());
 
         // Step 3: Generate and inject chapters
-        let chapters = self.generate_chapters(book_folder, chapter_source)?;
+        let chapters = self.generate_chapters(book_folder, chapter_source, &track_durations)?;
 
         if !chapters.is_empty() {
             tracing::info!("Injecting {} chapters", chapters.len());
@@ -334,6 +346,7 @@ impl Processor {
         &self,
         book_folder: &BookFolder,
         chapter_source: &str,
+        track_durations: &[f64],
     ) -> Result<Vec<crate::audio::Chapter>> {
         match chapter_source {
             "cue" => {
@@ -352,17 +365,12 @@ impl Processor {
                         .iter()
                         .map(|t| t.file_path.as_path())
                         .collect();
-                    let durations: Vec<f64> = book_folder
-                        .tracks
-                        .iter()
-                        .map(|t| t.quality.duration)
-                        .collect();
 
                     tracing::info!(
                         "Generating {} chapters from files",
                         book_folder.tracks.len()
                     );
-                    Ok(generate_chapters_from_files(&files, &durations))
+                    Ok(generate_chapters_from_files(&files, track_durations))
                 } else {
                     // Single file - check for CUE
                     if let Some(ref cue_file) = book_folder.cue_file {
@@ -376,7 +384,7 @@ impl Processor {
             "none" => Ok(Vec::new()),
             _ => {
                 tracing::warn!("Unknown chapter source: {}, using auto", chapter_source);
-                self.generate_chapters(book_folder, "auto")
+                self.generate_chapters(book_folder, "auto", track_durations)
             }
         }
     }

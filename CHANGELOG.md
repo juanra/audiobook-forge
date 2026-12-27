@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tests check that every documented command parses and that the config template
   matches the built-in defaults.
 
+### Fixed
+- **Chapter marks drifted away from the audio in books built from MP3 tracks** (#40):
+  marks were computed from the durations in the MP3 headers, which can include
+  encoder padding or be a mere estimate, so the error grew with every track. With
+  parallel encoding (the default) they now come from the encoded parts that make up
+  the book. Thanks to [@christopherpross](https://github.com/christopherpross) for
+  the report.
+
 ## [2.13.0] - 2026-10-12
 
 ### Fixed

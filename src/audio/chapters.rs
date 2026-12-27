@@ -42,25 +42,23 @@ pub fn generate_chapters_from_files(
     tracing::debug!("Generating chapters from {} files", files.len());
 
     let mut chapters = Vec::new();
+    // Round the running position, not each duration, so errors do not add up.
+    let mut elapsed_secs = 0.0;
     let mut current_time_ms: u64 = 0;
 
     for (i, (file, &duration_secs)) in files.iter().zip(durations.iter()).enumerate() {
-        let duration_ms = (duration_secs * 1000.0) as u64;
+        elapsed_secs += duration_secs;
+        let end_time_ms = (elapsed_secs * 1000.0).round() as u64;
         let title = file
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or(&format!("Chapter {}", i + 1))
             .to_string();
 
-        let chapter = Chapter::new(
-            (i + 1) as u32,
-            title,
-            current_time_ms,
-            current_time_ms + duration_ms,
-        );
+        let chapter = Chapter::new((i + 1) as u32, title, current_time_ms, end_time_ms);
 
         chapters.push(chapter);
-        current_time_ms += duration_ms;
+        current_time_ms = end_time_ms;
     }
 
     tracing::debug!("Generated {} chapters", chapters.len());
@@ -280,6 +278,17 @@ mod tests {
         assert_eq!(chapters[0].start_time_ms, 0);
         assert_eq!(chapters[1].start_time_ms, 120500);
         assert_eq!(chapters[2].start_time_ms, 300800); // 120.5 + 180.3 = 300.8s
+    }
+
+    #[test]
+    fn test_generate_chapters_does_not_accumulate_rounding() {
+        let files = vec![Path::new("track.mp3"); 1000];
+        let chapters = generate_chapters_from_files(&files, &vec![1.0006; 1000]);
+
+        assert_eq!(chapters[999].end_time_ms, 1_000_600);
+        assert!(chapters
+            .windows(2)
+            .all(|w| w[0].end_time_ms == w[1].start_time_ms));
     }
 
     #[test]

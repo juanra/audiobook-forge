@@ -1,8 +1,11 @@
 //! Integration tests for chapter functionality
 
 use audiobook_forge::audio::{
-    merge_chapters, parse_text_chapters, Chapter, ChapterComparison, ChapterMergeStrategy,
+    merge_chapters, parse_text_chapters, read_m4b_chapters, AacEncoder, Chapter, ChapterComparison,
+    ChapterMergeStrategy,
 };
+use audiobook_forge::core::{Analyzer, Processor};
+use audiobook_forge::models::BookFolder;
 use std::io::Write;
 use tempfile::NamedTempFile;
 
@@ -187,4 +190,65 @@ fn test_chapter_comparison() {
     assert!(!comp2.matches);
     assert_eq!(comp2.existing_count, 2);
     assert_eq!(comp2.new_count, 1);
+}
+
+/// A headerless VBR MP3 only has an estimated duration, so chapter marks must
+/// come from the encoded parts that make up the book (issue #40).
+#[tokio::test]
+async fn test_parallel_build_chapters_follow_encoded_durations() {
+    const TRACKS: usize = 4;
+    const TRACK_MS: u64 = 4_000;
+    // MP3 and AAC frame padding, per track.
+    const TOLERANCE_MS: u64 = 80;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut book = BookFolder::new(dir.path().join("Drift"));
+    for i in 1..=TRACKS {
+        let mp3 = dir.path().join(format!("track_{i}.mp3"));
+        // Silence before noise makes the first frames, which ffprobe
+        // extrapolates from, unrepresentative of the whole track.
+        let status = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i"])
+            .arg("anoisesrc=d=4:a=0.3,volume=0:enable='lt(t,1.5)'")
+            .args(["-c:a", "libmp3lame", "-q:a", "4", "-write_xing", "0"])
+            .arg(&mp3)
+            .status()
+            .expect("ffmpeg must be installed to run this test");
+        assert!(status.success());
+        book.mp3_files.push(mp3);
+    }
+    book.classify();
+    Analyzer::with_workers(2)
+        .unwrap()
+        .analyze_book_folder(&mut book)
+        .await
+        .unwrap();
+    let header_ms = (book.tracks[0].quality.duration * 1000.0) as u64;
+    assert!(
+        header_ms.abs_diff(TRACK_MS) > 1_000,
+        "the fixture needs a misleading header duration, got {header_ms} ms"
+    );
+
+    let out = dir.path().join("out");
+    let processor = Processor::with_options(false, AacEncoder::Native, true, 2, None).unwrap();
+    // CI has no AtomicParsley. Tagging runs after the chapters are written, so
+    // that one failure does not affect what is checked here.
+    if let Err(e) = processor.process_book(&book, &out, "files").await {
+        assert_eq!(e.to_string(), "Failed to inject metadata", "{e:?}");
+    }
+
+    let chapters = read_m4b_chapters(&out.join(book.get_output_filename()))
+        .await
+        .unwrap();
+    assert_eq!(chapters.len(), TRACKS);
+    for (i, chapter) in chapters.iter().enumerate() {
+        let expected = i as u64 * TRACK_MS;
+        assert!(
+            chapter.start_time_ms.abs_diff(expected) <= i as u64 * TOLERANCE_MS,
+            "chapter {} starts at {} ms, expected about {} ms",
+            i + 1,
+            chapter.start_time_ms,
+            expected
+        );
+    }
 }
