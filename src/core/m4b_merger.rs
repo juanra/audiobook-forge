@@ -111,12 +111,14 @@ impl M4bMerger {
 
         // Step 3: Concatenate audio losslessly
         let output_filename = book_folder.get_output_filename();
-        let output_path = output_dir.join(&output_filename);
+        let final_path = output_dir.join(&output_filename);
+        let staging_dir = super::processor::create_staging_dir(output_dir)?;
+        let output_path = staging_dir.path().join(&output_filename);
 
         tracing::info!("Concatenating audio (lossless copy mode)...");
 
         self.ffmpeg
-            .concat_m4b_files(&concat_file, &output_path)
+            .concat_files(&concat_file, &output_path)
             .await
             .context("Failed to concatenate M4B files")?;
 
@@ -139,6 +141,9 @@ impl M4bMerger {
             verify_chapter_count(&output_path, merged_chapters.len()).await?;
         }
 
+        std::fs::rename(&output_path, &final_path)
+            .with_context(|| format!("Failed to write {}", final_path.display()))?;
+
         // Clean up
         if !self.keep_temp {
             if let Err(e) = std::fs::remove_dir_all(&temp_dir) {
@@ -146,9 +151,9 @@ impl M4bMerger {
             }
         }
 
-        tracing::info!("M4B merge complete: {}", output_path.display());
+        tracing::info!("M4B merge complete: {}", final_path.display());
 
-        Ok(output_path)
+        Ok(final_path)
     }
 
     /// Reject streams that cannot be safely passed to FFmpeg copy-concat.

@@ -159,81 +159,6 @@ impl FFmpeg {
         QualityProfile::new(bitrate, sample_rate, channels, codec, duration)
     }
 
-    /// Concatenate audio files using FFmpeg
-    pub async fn concat_audio_files(
-        &self,
-        concat_file: &Path,
-        output_file: &Path,
-        quality: &QualityProfile,
-        use_copy: bool,
-        encoder: AacEncoder,
-    ) -> Result<()> {
-        let mut cmd = Command::new(&self.ffmpeg_path);
-
-        cmd.args(["-y", "-f", "concat", "-safe", "0", "-i"])
-            .arg(concat_file);
-
-        // Skip video streams (embedded cover art in MP3s)
-        cmd.arg("-vn");
-
-        if use_copy {
-            // Copy mode - no re-encoding
-            cmd.args(["-c", "copy"]);
-        } else {
-            // Transcode mode
-            cmd.args([
-                "-c:a",
-                encoder.name(),
-                "-b:a",
-                &format!("{}k", quality.bitrate),
-                "-ar",
-                &quality.sample_rate.to_string(),
-                "-ac",
-                &quality.channels.to_string(),
-            ]);
-
-            // Use multiple threads for encoding if encoder supports it
-            if encoder.supports_threading() {
-                cmd.args(["-threads", "0"]); // 0 = auto-detect optimal thread count
-            }
-        }
-
-        // Add faststart flag for better streaming
-        cmd.args(["-movflags", "+faststart"]);
-        cmd.arg(output_file);
-
-        // Log command for debugging
-        tracing::debug!("FFmpeg concat command: {:?}", cmd.as_std());
-        tracing::info!(
-            "Concatenating {} ({}mode)",
-            concat_file.display(),
-            if use_copy { "copy " } else { "transcode " }
-        );
-
-        // Execute command
-        let output = cmd
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .output()
-            .await
-            .context("Failed to execute ffmpeg")?;
-
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            // Provide helpful error message if encoder is the issue
-            if stderr.to_lowercase().contains("encoder") {
-                anyhow::bail!(
-                    "FFmpeg encoding failed with encoder '{}': {}\nTip: Run 'audiobook-forge check' to verify encoder availability",
-                    encoder.name(),
-                    stderr
-                );
-            }
-            anyhow::bail!("FFmpeg concatenation failed: {}", stderr);
-        }
-
-        Ok(())
-    }
-
     /// Convert a single audio file to M4A/M4B
     pub async fn convert_single_file(
         &self,
@@ -336,8 +261,8 @@ impl FFmpeg {
         Ok(())
     }
 
-    /// Concatenate M4B files losslessly (copy mode only)
-    pub async fn concat_m4b_files(&self, concat_file: &Path, output_file: &Path) -> Result<()> {
+    /// Concatenate MP4 audio files (M4A, M4B) losslessly
+    pub async fn concat_files(&self, concat_file: &Path, output_file: &Path) -> Result<()> {
         let mut cmd = Command::new(&self.ffmpeg_path);
 
         cmd.args(["-y", "-f", "concat", "-safe", "0", "-i"])
@@ -356,8 +281,8 @@ impl FFmpeg {
             ])
             .arg(output_file);
 
-        tracing::debug!("FFmpeg M4B concat command: {:?}", cmd.as_std());
-        tracing::info!("Concatenating M4B files (lossless copy mode)");
+        tracing::debug!("FFmpeg concat command: {:?}", cmd.as_std());
+        tracing::info!("Concatenating files (lossless copy mode)");
 
         let output = cmd
             .stdout(Stdio::piped())
@@ -368,7 +293,7 @@ impl FFmpeg {
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
-            anyhow::bail!("FFmpeg M4B concatenation failed: {}", stderr);
+            anyhow::bail!("FFmpeg concatenation failed: {}", stderr);
         }
 
         Ok(())

@@ -46,7 +46,7 @@ directories:
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `enable_parallel_encoding` | `true` | Encode the files of one book concurrently |
+| `enable_parallel_encoding` | `true` | Encode the files of one book concurrently. `false` encodes them one at a time |
 | `max_concurrent_files_per_book` | `"8"` | Files encoded at once within one book: `"auto"` (CPU cores) or a number, clamped to 1-32 |
 | `max_concurrent_encodes` | `"auto"` | Caps how many books are processed at once. `"auto"` = CPU cores, or a number clamped to 1-16. It can lower `parallel_workers` but never raise it. Non-numeric values fall back to `"auto"` |
 | `encoding_preset` | `"balanced"` | Currently has no effect |

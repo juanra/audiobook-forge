@@ -64,14 +64,11 @@ impl Processor {
 
         tracing::info!("=== Starting book processing: {} ===", book_folder.name);
 
-        // Create output directory if it doesn't exist
-        if !output_dir.exists() {
-            std::fs::create_dir_all(output_dir).context("Failed to create output directory")?;
-        }
-
-        // Determine output file path
+        // Build in a staging folder; only a finished book reaches `final_path`.
         let output_filename = book_folder.get_output_filename();
-        let output_path = output_dir.join(&output_filename);
+        let final_path = output_dir.join(&output_filename);
+        let staging_dir = create_staging_dir(output_dir)?;
+        let output_path = staging_dir.path().join(&output_filename);
 
         // Create temp directory
         let temp_dir = self.create_temp_dir(&book_folder.name)?;
@@ -139,15 +136,21 @@ impl Processor {
             FFmpeg::create_concat_file(&file_refs, &concat_file)?;
 
             self.ffmpeg
-                .concat_audio_files(&concat_file, &output_path, &quality, use_copy, self.encoder)
+                .concat_files(&concat_file, &output_path)
                 .await
                 .context("Failed to concatenate audio files")?;
-        } else if self.enable_parallel_encoding && book_folder.tracks.len() > 1 {
-            // Transcode mode - encode files in parallel with throttling
-            let effective_limit = self.max_concurrent_files.min(book_folder.tracks.len());
+        } else {
+            // Transcode mode - encode each file on its own, then join the parts.
+            // Joining the sources directly would trust their header durations and
+            // leave gaps in the audio, so serial mode only lowers the limit.
+            let effective_limit = if self.enable_parallel_encoding {
+                self.max_concurrent_files.min(book_folder.tracks.len())
+            } else {
+                1
+            };
 
             tracing::info!(
-                "Using parallel encoding: {} files with max {} concurrent",
+                "Encoding {} files with max {} concurrent",
                 book_folder.tracks.len(),
                 effective_limit
             );
@@ -221,40 +224,12 @@ impl Processor {
             FFmpeg::create_concat_file(&file_refs, &concat_file)?;
 
             self.ffmpeg
-                .concat_audio_files(
-                    &concat_file,
-                    &output_path,
-                    &quality,
-                    true, // use copy mode for concatenation
-                    self.encoder,
-                )
+                .concat_files(&concat_file, &output_path)
                 .await
                 .context("Failed to concatenate encoded files")?;
-        } else {
-            // Serial mode - concatenate and encode in one FFmpeg call (traditional method)
-            tracing::info!("Using serial encoding (parallel encoding disabled in config)");
-
-            let concat_file = temp_dir.join("concat.txt");
-            let file_refs: Vec<&Path> = book_folder
-                .tracks
-                .iter()
-                .map(|t| t.file_path.as_path())
-                .collect();
-            FFmpeg::create_concat_file(&file_refs, &concat_file)?;
-
-            self.ffmpeg
-                .concat_audio_files(
-                    &concat_file,
-                    &output_path,
-                    &quality,
-                    false, // transcode mode
-                    self.encoder,
-                )
-                .await
-                .context("Failed to concatenate audio files")?;
         }
 
-        tracing::info!("Audio processing complete: {}", output_path.display());
+        tracing::info!("Audio processing complete: {}", output_filename);
 
         // Step 3: Generate and inject chapters
         let chapters = self.generate_chapters(book_folder, chapter_source, &track_durations)?;
@@ -302,6 +277,9 @@ impl Processor {
             verify_chapter_count(&output_path, chapters.len()).await?;
         }
 
+        std::fs::rename(&output_path, &final_path)
+            .with_context(|| format!("Failed to write {}", final_path.display()))?;
+
         // Clean up temporary cover files: auto-extracted covers (.extracted_cover.jpg)
         // and Audible covers downloaded during build (audiobook-forge-cover-*.jpg).
         if let Some(cover_path) = &book_folder.cover_file {
@@ -336,7 +314,7 @@ impl Processor {
         );
 
         // Return success result
-        let mut result = result.success(output_path, processing_time, use_copy);
+        let mut result = result.success(final_path, processing_time, use_copy);
         result.skipped_tracks = book_folder.skipped_tracks;
         Ok(result)
     }
@@ -402,6 +380,20 @@ impl Processor {
 
         Ok(temp_dir)
     }
+}
+
+/// Create a hidden folder inside `output_dir` (itself created if missing) to
+/// build a book in.
+///
+/// Being on the same filesystem, the finished file can be renamed into place, so
+/// a failed or interrupted run never damages an existing book. The folder is
+/// removed on drop, and the scanner ignores hidden folders if one is left behind.
+pub(super) fn create_staging_dir(output_dir: &Path) -> Result<tempfile::TempDir> {
+    std::fs::create_dir_all(output_dir).context("Failed to create output directory")?;
+    tempfile::Builder::new()
+        .prefix(".audiobook-forge-")
+        .tempdir_in(output_dir)
+        .with_context(|| format!("Failed to create a folder in {}", output_dir.display()))
 }
 
 impl Default for Processor {

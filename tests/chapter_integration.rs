@@ -196,6 +196,17 @@ fn test_chapter_comparison() {
 /// come from the encoded parts that make up the book (issue #40).
 #[tokio::test]
 async fn test_parallel_build_chapters_follow_encoded_durations() {
+    assert_chapters_follow_audio(true).await;
+}
+
+/// With parallel encoding off, the estimated durations also used to leave gaps
+/// in the audio itself.
+#[tokio::test]
+async fn test_serial_build_chapters_follow_encoded_durations() {
+    assert_chapters_follow_audio(false).await;
+}
+
+async fn assert_chapters_follow_audio(parallel_encoding: bool) {
     const TRACKS: usize = 4;
     const TRACK_MS: u64 = 4_000;
     // MP3 and AAC frame padding, per track.
@@ -230,7 +241,8 @@ async fn test_parallel_build_chapters_follow_encoded_durations() {
     );
 
     let out = dir.path().join("out");
-    let processor = Processor::with_options(false, AacEncoder::Native, true, 2, None).unwrap();
+    let processor =
+        Processor::with_options(false, AacEncoder::Native, parallel_encoding, 2, None).unwrap();
     // CI has no AtomicParsley. Tagging runs after the chapters are written, so
     // that one failure does not affect what is checked here.
     if let Err(e) = processor.process_book(&book, &out, "files").await {

@@ -19,9 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **Chapter marks drifted away from the audio in books built from MP3 tracks** (#40):
   marks were computed from the durations in the MP3 headers, which can include
-  encoder padding or be a mere estimate, so the error grew with every track. With
-  parallel encoding (the default) they now come from the encoded parts that make up
-  the book.
+  encoder padding or be a mere estimate, so the error grew with every track. They now
+  come from the encoded parts that make up the book.
 - **Books with a `/` in an ID3v2.3 tag failed without title, artist or cover** (#39):
   an artist such as `Alice / Bob` was read with a NUL character in place of the
   slash, and AtomicParsley could not be started with it. The slash is now kept in
@@ -30,6 +29,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Long Audible descriptions could crash the run**: a description over 4000 bytes
   was cut at a fixed byte, which panicked when that byte fell inside an accented or
   other multi-byte character.
+
+- **A failed or interrupted build could ruin an existing audiobook**: the M4B was
+  written straight to its final name, so an error left a file without tags or
+  chapters, or replaced a good one. Books, including merged M4B parts, are now
+  finished in a hidden folder inside the output folder and moved into place at the
+  end. Merging also creates the output folder when it is missing.
+- **Builds with `enable_parallel_encoding: false` could contain silent gaps**: the
+  sources were joined using their header durations, so a wrong one shifted the audio
+  after it. Files are now encoded one at a time and joined afterwards, exactly like
+  the parallel path.
 
 ### Reported by
 - [@christopherpross](https://github.com/christopherpross): the drifting chapter

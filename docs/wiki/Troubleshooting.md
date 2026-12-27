@@ -53,6 +53,7 @@ audiobook-forge build --root /path --out /path/to/larger/disk
 
 # Clean up temp files left by failed or interrupted runs
 rm -rf "${TMPDIR:-/tmp}"/audiobook-forge-*
+rm -rf /path/to/output/.audiobook-forge-*
 ```
 
 ---
@@ -258,13 +259,15 @@ Yes, source files are never deleted. (`--delete-originals` is accepted but curre
 Copy mode does lossless concatenation (fast). It is used when every track is AAC or ALAC with a matching format and the audio is mono or stereo. Everything else (MP3, FLAC, surround audio) is transcoded to AAC, preserving source quality; surround is downmixed to stereo.
 
 **Can I cancel safely?**
-Yes, press Ctrl+C. Leftover temp directories (`audiobook-forge-*` in your system temp directory) can be deleted.
+Yes, press Ctrl+C. A book only appears in the output folder once it is finished, so an existing M4B is never left half-written. You can delete the leftovers: `audiobook-forge-*` in your system temp directory and the hidden `.audiobook-forge-*` folders in the output folder.
 
 **Windows support?**
 Yes, but dependencies must be installed manually. See [Installation](Installation).
 
 **Where are temp files?**
 `audiobook-forge-<book-name>-<random>` in the system temp directory: `/tmp` on Linux, `$TMPDIR` (under `/var/folders/`) on macOS, `%TEMP%` on Windows. Removed after a book succeeds unless `--keep-temp` is used. Left behind when a book fails or the run is interrupted.
+
+The M4B itself is put together in a hidden `.audiobook-forge-<random>` folder inside the output folder, then moved into place. That folder is removed when a book succeeds or fails, and left behind only when the run is interrupted. While a book is being replaced, the disk holds both the old and the new version.
 
 **Scripting/automation?**
 All commands support non-interactive mode. Use `--auto` with the `match` command.
