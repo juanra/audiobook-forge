@@ -5,22 +5,31 @@ use anyhow::{Context, Result};
 use id3::TagLike;
 use std::path::Path;
 
+/// Replace the NUL separators of a tag value with `/`.
+///
+/// The id3 crate reads the `/` of an ID3v2.3 text frame as a value separator and
+/// joins the values with NUL, which cannot be passed as a process argument
+/// (issue #39). Trailing NULs are terminators, not separators, so they are dropped.
+fn nul_to_slash(value: &str) -> String {
+    value.trim_end_matches('\0').replace('\0', "/")
+}
+
 /// Extract metadata from MP3 file using ID3 tags
 pub fn extract_mp3_metadata(track: &mut Track) -> Result<()> {
     let tag = id3::Tag::read_from_path(&track.file_path).context("Failed to read ID3 tags")?;
 
     // Extract basic metadata
-    track.title = tag.title().map(|s| s.to_string());
-    track.artist = tag.artist().map(|s| s.to_string());
-    track.album = tag.album().map(|s| s.to_string());
-    track.album_artist = tag.album_artist().map(|s| s.to_string());
-    track.genre = tag.genre().map(|s| s.to_string());
+    track.title = tag.title().map(nul_to_slash);
+    track.artist = tag.artist().map(nul_to_slash);
+    track.album = tag.album().map(nul_to_slash);
+    track.album_artist = tag.album_artist().map(nul_to_slash);
+    track.genre = tag.genre().map(nul_to_slash);
     track.year = tag.year().map(|y| y as u32);
     track.comment = tag.comments().next().map(|c| c.text.clone());
     track.composer = tag
         .get("TCOM")
         .and_then(|frame| frame.content().text())
-        .map(|s| s.to_string());
+        .map(nul_to_slash);
 
     // Extract track number
     track.track_number = tag.track();
@@ -223,27 +232,28 @@ pub async fn inject_metadata_atomicparsley(
     cmd.arg(file_path);
 
     if let Some(title) = title {
-        cmd.args(["--title", title]);
+        cmd.args(["--title", &nul_to_slash(title)]);
     }
     if let Some(artist) = artist {
-        cmd.args(["--artist", artist]);
+        cmd.args(["--artist", &nul_to_slash(artist)]);
     }
     if let Some(album) = album {
-        cmd.args(["--album", album]);
+        cmd.args(["--album", &nul_to_slash(album)]);
     }
     if let Some(album_artist) = album_artist {
-        cmd.args(["--albumArtist", album_artist]);
+        cmd.args(["--albumArtist", &nul_to_slash(album_artist)]);
     }
     if let Some(year) = year {
         cmd.args(["--year", &year.to_string()]);
     }
     if let Some(genre) = genre {
-        cmd.args(["--genre", genre]);
+        cmd.args(["--genre", &nul_to_slash(genre)]);
     }
     if let Some(composer) = composer {
-        cmd.args(["--composer", composer]);
+        cmd.args(["--composer", &nul_to_slash(composer)]);
     }
     if let Some(comment) = comment {
+        // Comments drop NULs rather than turning them into `/` (issue #14).
         let comment = comment.replace('\0', "");
         if !comment.is_empty() {
             cmd.args(["--comment", &comment]);
@@ -284,25 +294,25 @@ pub async fn inject_audible_metadata(
     } else {
         audible.title.clone()
     };
-    cmd.args(["--title", &full_title]);
+    cmd.args(["--title", &nul_to_slash(&full_title)]);
 
     // Album (use title for audiobooks)
-    cmd.args(["--album", &audible.title]);
+    cmd.args(["--album", &nul_to_slash(&audible.title)]);
 
     // Artist (primary author)
     if let Some(author) = audible.primary_author() {
-        cmd.args(["--artist", author]);
-        cmd.args(["--albumArtist", author]);
+        cmd.args(["--artist", &nul_to_slash(author)]);
+        cmd.args(["--albumArtist", &nul_to_slash(author)]);
     }
 
     // Narrator as composer (audiobook convention)
     if let Some(narrator) = audible.primary_narrator() {
-        cmd.args(["--composer", narrator]);
+        cmd.args(["--composer", &nul_to_slash(narrator)]);
     }
 
     // Subtitle (if present and not already in title)
     if let Some(subtitle) = &audible.subtitle {
-        cmd.args(["--description", subtitle]);
+        cmd.args(["--description", &nul_to_slash(subtitle)]);
     }
 
     // Description/Summary
@@ -313,15 +323,15 @@ pub async fn inject_audible_metadata(
         } else {
             desc.clone()
         };
-        cmd.args(["--longdesc", &truncated_desc]);
-        cmd.args(["--comment", &truncated_desc]);
+        cmd.args(["--longdesc", &nul_to_slash(&truncated_desc)]);
+        cmd.args(["--comment", &nul_to_slash(&truncated_desc)]);
     }
 
     // Publisher
     if let Some(publisher) = &audible.publisher {
         cmd.args([
             "--rDNSatom",
-            &publisher.to_string(),
+            &nul_to_slash(publisher),
             "name=publisher",
             "domain=com.apple.iTunes",
         ]);
@@ -334,13 +344,13 @@ pub async fn inject_audible_metadata(
 
     // Genre (first genre)
     if let Some(genre) = audible.genres.first() {
-        cmd.args(["--genre", genre]);
+        cmd.args(["--genre", &nul_to_slash(genre)]);
     }
 
     // ASIN as custom atom (for Audiobookshelf)
     cmd.args([
         "--rDNSatom",
-        &audible.asin,
+        &nul_to_slash(&audible.asin),
         "name=asin",
         "domain=com.audible",
     ]);
@@ -414,5 +424,120 @@ mod tests {
     #[test]
     fn artwork_args_empty_without_cover() {
         assert!(artwork_args(None).is_empty());
+    }
+
+    /// Write every text frame with an ID3v2.3 tag and read them back.
+    fn read_v23_track(value: &str) -> Track {
+        let file = tempfile::NamedTempFile::with_suffix(".mp3").unwrap();
+        let mut tag = id3::Tag::new();
+        tag.set_title(value);
+        tag.set_artist(value);
+        tag.set_album(value);
+        tag.set_album_artist(value);
+        tag.set_genre(value);
+        tag.set_text("TCOM", value);
+        tag.write_to_path(file.path(), id3::Version::Id3v23)
+            .unwrap();
+
+        let quality = QualityProfile::new(128, 44100, 2, "mp3".to_string(), 10.0).unwrap();
+        let mut track = Track::new(file.path().to_path_buf(), quality);
+        extract_mp3_metadata(&mut track).unwrap();
+        track
+    }
+
+    // Regression test for issue #39: the id3 crate turns the `/` of an ID3v2.3
+    // text frame into a NUL, which no process argument can carry.
+    #[test]
+    fn id3v23_slashes_survive_extraction() {
+        for value in ["Alice / Bob", "AC/DC"] {
+            let track = read_v23_track(value);
+            for field in [
+                &track.title,
+                &track.artist,
+                &track.album,
+                &track.album_artist,
+                &track.genre,
+                &track.composer,
+            ] {
+                assert_eq!(field.as_deref(), Some(value));
+            }
+        }
+    }
+
+    /// Create a short M4B, or `None` when the external tools are missing.
+    fn sample_m4b(dir: &Path) -> Option<PathBuf> {
+        if which::which("ffmpeg").is_err() || which::which("AtomicParsley").is_err() {
+            eprintln!("skipping: ffmpeg or AtomicParsley not installed");
+            return None;
+        }
+        let path = dir.join("book.m4b");
+        let status = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-f", "lavfi", "-i", "sine=duration=1"])
+            .args(["-c:a", "aac"])
+            .arg(&path)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        Some(path)
+    }
+
+    #[tokio::test]
+    async fn injection_accepts_nul_in_any_tag() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(path) = sample_m4b(dir.path()) else {
+            return;
+        };
+        let value = Some("Alice \0 Bob\0");
+
+        inject_metadata_atomicparsley(
+            &path, value, value, value, value, None, value, value, value, None,
+        )
+        .await
+        .unwrap();
+
+        let tag = mp4ameta::Tag::read_from_path(&path).unwrap();
+        for field in [
+            tag.title(),
+            tag.artist(),
+            tag.album(),
+            tag.album_artist(),
+            tag.genre(),
+            tag.composer(),
+        ] {
+            assert_eq!(field, Some("Alice / Bob"));
+        }
+        // Comments keep dropping NULs instead (issue #14).
+        assert_eq!(tag.comment(), Some("Alice  Bob"));
+    }
+
+    #[tokio::test]
+    async fn audible_injection_accepts_nul_in_any_tag() {
+        let dir = tempfile::tempdir().unwrap();
+        let Some(path) = sample_m4b(dir.path()) else {
+            return;
+        };
+        let audible: AudibleMetadata = serde_json::from_value(serde_json::json!({
+            "asin": "B000\0",
+            "title": "Slash\0Title",
+            "subtitle": "Sub\0title",
+            "authors": [{ "asin": null, "name": "Alice\0Bob" }],
+            "narrators": ["Carol\0Dave"],
+            "publisher": "Pub\0lisher",
+            "published_year": 2020,
+            "description": "Some\0text",
+            "genres": ["Fiction\0Drama"],
+            "series": [],
+            "is_abridged": null,
+        }))
+        .unwrap();
+
+        inject_audible_metadata(&path, &audible, None)
+            .await
+            .unwrap();
+
+        let tag = mp4ameta::Tag::read_from_path(&path).unwrap();
+        assert_eq!(tag.title(), Some("Slash/Title: Sub/title"));
+        assert_eq!(tag.artist(), Some("Alice/Bob"));
+        assert_eq!(tag.composer(), Some("Carol/Dave"));
     }
 }

@@ -21,8 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   marks were computed from the durations in the MP3 headers, which can include
   encoder padding or be a mere estimate, so the error grew with every track. With
   parallel encoding (the default) they now come from the encoded parts that make up
-  the book. Thanks to [@christopherpross](https://github.com/christopherpross) for
-  the report.
+  the book.
+- **Books with a `/` in an ID3v2.3 tag failed without title, artist or cover** (#39):
+  an artist such as `Alice / Bob` was read with a NUL character in place of the
+  slash, and AtomicParsley could not be started with it. The slash is now kept in
+  every text tag, and a NUL in any value written to the M4B no longer fails the
+  book.
+
+### Reported by
+- [@christopherpross](https://github.com/christopherpross): the drifting chapter
+  marks (#40) and the slash in ID3v2.3 tags (#39)
 
 ## [2.13.0] - 2026-10-12
 
