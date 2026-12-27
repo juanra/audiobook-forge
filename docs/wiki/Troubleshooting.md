@@ -142,7 +142,13 @@ Merging M4B parts is a lossless copy, so every part must share sample rate, chan
 Unknown encoder 'xyz' in config, falling back to auto-detection
 ```
 
-`aac_encoder` (or `--aac-encoder`) must be one of `auto`, `aac_at`, `libfdk_aac`, `aac`, `aac_mf`. An unknown value in the config falls back to `auto`; an unknown `--aac-encoder` falls back to the config value. `aac_mf` (Windows Media Foundation) is never chosen by `auto` and supports only 44.1/48 kHz and 96 to 192 kbps, so the `low` preset (64 kbps, 22.05 kHz) and high source bitrates fall outside what it supports. Use `aac` in that case.
+`aac_encoder` (or `--aac-encoder`) must be one of `auto`, `aac_at`, `libfdk_aac`, `aac`, `aac_mf`. An unknown value in the config falls back to `auto`; an unknown `--aac-encoder` falls back to the config value.
+
+```
+aac_mf cannot encode <target quality> without losing bitrate, using aac for this book
+```
+
+`aac_mf` (Windows Media Foundation) silently lowers the bitrate below 44.1 kHz and caps mono at 192 kbps. Books with such a target, including every `--quality low` build, are encoded with the native `aac` encoder. The message is a warning only if you selected `aac_mf` yourself. To use `aac_mf` for a low sample rate source, pick a preset with a 44.1 or 48 kHz output such as `medium`; to silence the warning, set `aac_encoder` to `auto` or `aac`.
 
 ---
 

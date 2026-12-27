@@ -229,7 +229,10 @@ mod tests {
         // Encoder is auto-detected, just verify it's one of the valid options
         assert!(matches!(
             processor.encoder,
-            AacEncoder::AppleSilicon | AacEncoder::LibFdk | AacEncoder::Native
+            AacEncoder::AppleSilicon
+                | AacEncoder::LibFdk
+                | AacEncoder::MediaFoundation { requested: false }
+                | AacEncoder::Native
         ));
     }
 

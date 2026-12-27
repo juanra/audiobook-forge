@@ -113,6 +113,23 @@ impl Processor {
             .map(|t| t.quality.duration)
             .collect();
 
+        // Copy mode never encodes, so there is nothing to resolve.
+        let encoder = if use_copy {
+            self.encoder
+        } else {
+            self.encoder.for_target(&quality)
+        };
+        if encoder != self.encoder {
+            let reason = format!(
+                "{} cannot encode {} without losing bitrate, using {} for this book",
+                self.encoder, quality, encoder
+            );
+            match self.encoder {
+                AacEncoder::MediaFoundation { requested: true } => tracing::warn!("{}", reason),
+                _ => tracing::info!("{}", reason),
+            }
+        }
+
         if book_folder.tracks.len() == 1 {
             // Single file - just convert
             self.ffmpeg
@@ -121,7 +138,7 @@ impl Processor {
                     &output_path,
                     &quality,
                     use_copy,
-                    self.encoder,
+                    encoder,
                 )
                 .await
                 .context("Failed to convert audio file")?;
@@ -178,7 +195,6 @@ impl Processor {
                 let input = track.file_path.clone();
                 let output = temp_output;
                 let quality = quality.clone();
-                let encoder = self.encoder;
                 let sem = Arc::clone(&semaphore);
 
                 // Spawn parallel encoding task with semaphore

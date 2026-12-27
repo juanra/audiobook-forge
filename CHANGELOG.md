@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Windows builds use the Media Foundation encoder automatically** (#36): `auto`
+  now prefers `aac_mf` over FFmpeg's native `aac` when a short test encode works.
+  Because `aac_mf` silently lowers the bitrate below 44.1 kHz and caps mono at
+  192 kbps, books with such a target (including every `--quality low` build) use
+  `aac` instead, with a warning when `aac_mf` was requested explicitly.
+
+### Reported by
+- [@christopherpross](https://github.com/christopherpross): the Media Foundation
+  request and its Windows measurements (#36)
+
 ## [2.13.1] - 2026-12-27
 
 ### Changed

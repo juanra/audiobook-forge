@@ -186,11 +186,11 @@ logging:
 | `temp_directory` | `null` | | Currently has no effect (the system temp directory is used) |
 | `use_apple_silicon_encoder` | unset | `true`, `false` | Deprecated. If set, it overrides `aac_encoder` (`true` = `aac_at`, `false` = `aac`). Remove it from old configs |
 
-- `auto`: detect best available
+- `auto`: detect best available, in the order `aac_at`, `libfdk_aac`, `aac_mf`, `aac`
 - `aac_at`: Apple hardware-accelerated (macOS only)
 - `libfdk_aac`: Fraunhofer FDK AAC (if compiled into FFmpeg)
 - `aac`: FFmpeg built-in (fallback)
-- `aac_mf`: Windows Media Foundation. Never picked by `auto` yet; select it explicitly. Supports only 44.1/48 kHz and 96 to 192 kbps.
+- `aac_mf`: Windows Media Foundation. Used only for 44.1 and 48 kHz output, and for mono only up to 192 kbps; other books are encoded with `aac` instead
 
 An unknown encoder name logs a warning and falls back to `auto`.
 

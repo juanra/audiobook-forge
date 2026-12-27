@@ -58,7 +58,7 @@ Presets and `--aac-encoder` apply only when a book is transcoded. AAC and ALAC b
 
 With `source` (or no preset), lossy sources keep their bitrate, lossless sources (FLAC, etc.) are capped at 192 kbps stereo or 128 kbps mono, and surround sources are downmixed to stereo.
 
-**AAC encoders:** `auto` picks `aac_at` (Apple Silicon) when available, then `libfdk_aac`, then FFmpeg's native `aac`. `aac_mf` (Windows Media Foundation) is never auto-selected; use it only by passing it explicitly.
+**AAC encoders:** `auto` picks `aac_at` (Apple Silicon) when available, then `libfdk_aac`, then `aac_mf` (Windows Media Foundation, if a short test encode works), then FFmpeg's native `aac`. `aac_mf` is used only for 44.1 and 48 kHz output, and for mono only up to 192 kbps. Other books, including every `--quality low` build, are encoded with `aac` instead, with a warning if you asked for `aac_mf` explicitly.
 
 **`--fetch-audible`:** for each folder with an ASIN in its name (or a match from `--audible-auto-match`), the Audible cover is downloaded and embedded when the folder has no cover of its own. Audible tags are **not** written during build; use [`match`](#match--interactive-metadata-matching) or [`metadata enrich`](#metadata-enrich) on the finished M4B for that.
 

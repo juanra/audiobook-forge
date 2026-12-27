@@ -291,6 +291,7 @@ The project was built in 6 phases. Full documentation available in `docs/develop
 ### Platform Notes
 - **macOS**: Apple Silicon encoder (`aac_at`) is automatically used when available
 - **Linux**: Standard AAC encoder (`libfdk_aac` or `aac`)
+- **Windows**: Media Foundation encoder (`aac_mf`) is automatically used when it works and the target allows it, otherwise `aac`
 - FFmpeg must be compiled with AAC support
 
 ---
