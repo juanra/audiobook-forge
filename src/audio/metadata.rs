@@ -279,6 +279,19 @@ pub async fn inject_metadata_atomicparsley(
     Ok(())
 }
 
+/// Limit a description to 4000 bytes to avoid issues with AtomicParsley.
+fn truncate_description(desc: &str) -> String {
+    if desc.len() <= 4000 {
+        return desc.to_string();
+    }
+
+    let mut end = 4000;
+    while !desc.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}...", &desc[..end])
+}
+
 /// Inject Audible metadata into M4B file
 pub async fn inject_audible_metadata(
     file_path: &Path,
@@ -317,12 +330,7 @@ pub async fn inject_audible_metadata(
 
     // Description/Summary
     if let Some(desc) = &audible.description {
-        // Limit description length to avoid issues with AtomicParsley
-        let truncated_desc = if desc.len() > 4000 {
-            format!("{}...", &desc[..4000])
-        } else {
-            desc.clone()
-        };
+        let truncated_desc = truncate_description(desc);
         cmd.args(["--longdesc", &nul_to_slash(&truncated_desc)]);
         cmd.args(["--comment", &nul_to_slash(&truncated_desc)]);
     }
@@ -539,5 +547,18 @@ mod tests {
         assert_eq!(tag.title(), Some("Slash/Title: Sub/title"));
         assert_eq!(tag.artist(), Some("Alice/Bob"));
         assert_eq!(tag.composer(), Some("Carol/Dave"));
+    }
+
+    // Byte 4000 can fall inside a multi-byte character, where slicing panics.
+    #[test]
+    fn long_description_is_cut_on_a_char_boundary() {
+        let desc = format!("a{}", "é".repeat(2500));
+        assert_eq!(
+            truncate_description(&desc),
+            format!("a{}...", "é".repeat(1999))
+        );
+        assert_eq!(truncate_description("Años"), "Años");
+        let ascii = "a".repeat(4001);
+        assert_eq!(truncate_description(&ascii).len(), 4003);
     }
 }

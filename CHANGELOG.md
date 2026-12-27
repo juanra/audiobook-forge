@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   slash, and AtomicParsley could not be started with it. The slash is now kept in
   every text tag, and a NUL in any value written to the M4B no longer fails the
   book.
+- **Long Audible descriptions could crash the run**: a description over 4000 bytes
+  was cut at a fixed byte, which panicked when that byte fell inside an accented or
+  other multi-byte character.
 
 ### Reported by
 - [@christopherpross](https://github.com/christopherpross): the drifting chapter
