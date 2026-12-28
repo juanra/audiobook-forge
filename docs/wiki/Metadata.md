@@ -36,7 +36,7 @@ Audiobook Forge reads metadata from the source audio during `build`, and can ove
 | Track | trkn | Track number |
 | Artwork | covr | Embedded cover |
 
-**CUE Sheets:** Chapter markers and titles (used for single-file books).
+**CUE Sheets:** Chapter markers and titles (used for single-file books, or for any book when `quality.chapter_source` is `cue`).
 
 **Filename Parsing:** Used by `match` only. Fills in a title or author missing from the M4B tags from an `Author - Title.m4b` or `Author_-_Title.m4b` file name; otherwise the whole file name is the title.
 
@@ -55,7 +55,7 @@ Audiobook Forge reads metadata from the source audio during `build`, and can ove
 
 During `build`:
 
-1. **Embedded audio tags**: ID3/M4A/FLAC tags, first track that has each field
+1. **Embedded audio tags**: ID3/M4A/FLAC tags, first track that has each field. The Album tag becomes the title and album of the M4B; the Title tag is not used. Album Artist is preferred over Artist
 2. **Folder name**: fallback for the title
 
 Audible tags are not written during `build`. `match` and `metadata enrich` overwrite the tags of an existing M4B with Audible metadata.
@@ -92,7 +92,7 @@ When no standalone cover file is found, Audiobook Forge extracts embedded artwor
 2. If none found, extracts from the first audio file (MP3 APIC frame, M4A/M4B artwork atom)
 3. Saves it as `.extracted_cover.jpg` inside the book folder
 4. Embeds into final M4B
-5. Deletes `.extracted_cover.jpg` after a conversion (an M4B merge currently leaves it in place)
+5. Deletes `.extracted_cover.jpg` after a successful conversion. An M4B merge, a failed build, a skipped book, `build --dry-run` and `organize` leave it in place
 
 Disable with:
 ```yaml
@@ -184,7 +184,7 @@ When Audible metadata is applied (`match` and `metadata enrich`):
 - **Primary author** → `--artist` and `--albumArtist`
 - **Primary narrator** → `--composer` (audiobook convention)
 - **Subtitle** → `--description`
-- **Description** → `--longdesc` and `--comment` (truncated to 4000 chars)
+- **Description** → `--longdesc` and `--comment` (cut to at most 4000 bytes, plus `...`)
 - **Published year** → `--year`; **first genre** → `--genre`
 - **Publisher** → custom iTunes atom
 - **ASIN** → custom Audible atom (for Audiobookshelf compatibility)

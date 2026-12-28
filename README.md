@@ -2,7 +2,7 @@
 
 [![Rust](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](https://www.rust-lang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-77%20passing-brightgreen.svg)](tests/)
+[![CI](https://github.com/juanra/audiobook-forge/actions/workflows/ci.yml/badge.svg)](https://github.com/juanra/audiobook-forge/actions/workflows/ci.yml)
 
 A fast, multi-process Rust CLI that orchestrates FFmpeg to convert audiobook directories into single M4B files with chapters and metadata.
 
@@ -59,8 +59,8 @@ Audiobook Forge takes those scattered files and produces one M4B with embedded c
 - **Auto-detect** — run from inside an audiobook folder, no flags needed
 - **Batch operations** — process entire libraries with a single command
 - **Error recovery** — automatic retry with configurable settings
-- **Progress tracking** — real-time progress with ETA
-- **YAML configuration** — with CLI overrides for everything
+- **Progress logging** — a status line per file and per book
+- **YAML configuration** — with CLI overrides for the common settings
 
 ---
 
@@ -164,7 +164,7 @@ audiobook-forge metadata enrich --file "Book.m4b" \
 audiobook-forge metadata enrich --file "Book.m4b" --chapters book.epub
 ```
 
-**Merge strategies:** `keep-timestamps` (default for text/EPUB), `replace-all`, `skip-on-mismatch`, `interactive` (default).
+**Merge strategies:** `interactive` (default; currently behaves like `keep-timestamps`), `keep-timestamps`, `replace-all`, `skip-on-mismatch`.
 
 ### M4B Merge (v2.9.1)
 
@@ -175,10 +175,10 @@ Combine multiple M4B files into one without re-encoding:
 audiobook-forge build --root /path/to/book
 
 # Force merge
-audiobook-forge build --root /path/to/book --merge-m4b
+audiobook-forge build --root /path/to/book --merge-m4b --force
 ```
 
-Recognizes naming patterns like `Part 1`, `Disc 1`, `CD1`, `Book 01.m4b`, etc. Chapters are merged with adjusted timestamps and metadata is preserved.
+Recognizes names such as `Title Part 1`, `Title Disc 1`, `Title CD1` and `Book 01.m4b`. Chapters are merged with adjusted timestamps and metadata is preserved.
 
 ---
 

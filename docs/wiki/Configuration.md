@@ -34,7 +34,7 @@ audiobook-forge config path       # Show file path
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `source` | `null` | Library to process when `--root` is not given |
-| `output` | `"same_as_source"` | Output directory: `"same_as_source"` or a path. `--out` overrides it |
+| `output` | `"same_as_source"` | Output directory: `"same_as_source"` or a path. `--out` overrides it. Batch runs only: a single book goes to its own folder unless `--out` is given |
 
 ```yaml
 directories:
@@ -64,7 +64,7 @@ performance:
 |---------|---------|-------------|
 | `parallel_workers` | `2` | Audiobooks processed at once. Clamped to 1-16 (`--parallel` accepts 1-8) |
 | `skip_existing` | `true` | Skip folders that already contain M4B files (folders whose M4B parts can be merged are still processed). `--force` disables it |
-| `max_retries` | `2` | Retries after a failed attempt (total attempts = `max_retries` + 1) |
+| `max_retries` | `2` | Retries after a failed attempt (total attempts = `max_retries` + 1). Permanent errors and M4B merges are not retried |
 | `retry_delay` | `1` | Initial retry delay in seconds (doubles each attempt, max 30 s) |
 | `keep_temp_files` | `false` | Keep temp files for debugging (not applied to M4B merges; use `--keep-temp` for those) |
 | `force_reprocess` | `false` | Currently has no effect (use `--force`) |
@@ -93,7 +93,7 @@ quality:
   chapter_source: "auto"
 ```
 
-> Output quality is chosen with `build --quality` (`low`, `medium`, `high`, `ultra`, `maximum`, `source`), which has no config equivalent. Higher bitrate does not improve quality beyond what exists in the source files.
+> Output quality is chosen with `build --quality` (`low`, `medium`, `high`, `ultra`, `maximum`, `source`), which has no config equivalent and applies only to books that are transcoded, not to those in copy mode. Higher bitrate does not improve quality beyond what exists in the source files.
 
 ### Metadata
 
@@ -122,10 +122,10 @@ metadata:
 | `region` | `"us"` | Region: `us`, `ca`, `uk`, `au`, `fr`, `de`, `jp`, `it`, `in`, `es` |
 | `auto_match` | `false` | Match by folder name (may have false positives) |
 | `download_covers` | `true` | Download cover art from Audible |
-| `fetch_chapters` | `false` | Fetch chapter data from the Audnex API during build |
+| `fetch_chapters` | `false` | Currently has no effect on the output (chapters are fetched but not used). Use `metadata enrich --chapters-asin` |
 | `cache_duration_hours` | `168` | Cache TTL in hours (0 = disabled) |
 | `rate_limit_per_minute` | `100` | API rate limit (do not exceed 100) |
-| `api_max_retries` | `3` | Retries for failed API requests (0 = no retry) |
+| `api_max_retries` | `3` | Retries after a connection failure (0 = no retry). This and the two delays below apply to `build` and `match` only |
 | `api_retry_delay_secs` | `1` | Initial API retry delay in seconds |
 | `api_max_retry_delay_secs` | `30` | Maximum API retry delay in seconds (exponential backoff) |
 
@@ -166,8 +166,8 @@ organization:
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `log_to_file` | `false` | Also write logs to a file (rotated daily) |
-| `log_file` | `null` | Log file path. When `null`: `~/.audiobook-forge/logs/audiobook-forge.log` |
-| `log_level` | `"INFO"` | `TRACE`, `DEBUG`, `INFO`, `WARN`, `ERROR`. `--verbose` forces debug output |
+| `log_file` | `null` | Log file path. When `null`: `~/.audiobook-forge/logs/audiobook-forge.log`. The date is added to the name (`audiobook-forge.log.YYYY-MM-DD`) |
+| `log_level` | `"INFO"` | `DEBUG`, `INFO`, `WARN`, `ERROR`. `--verbose` forces debug output; the `RUST_LOG` environment variable overrides both |
 
 ```yaml
 logging:
@@ -264,3 +264,5 @@ metadata:
 cp "$(audiobook-forge config path)" "$(audiobook-forge config path).backup"
 audiobook-forge config init --force
 ```
+
+If the file is not valid YAML, every command stops with the parse error, including these. Move or delete the file by hand and run `audiobook-forge config init`.

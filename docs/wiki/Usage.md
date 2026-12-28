@@ -28,10 +28,10 @@ audiobook-forge build [OPTIONS]
 | Option | Description | Default |
 |--------|-------------|---------|
 | `-r, --root <PATH>` | Root directory containing audiobook folders. If it holds audio files directly, it is treated as a single book | `directories.source`, else the current folder (single book) |
-| `-o, --out <PATH>` | Output directory. All M4B files are written flat into it | The `--root` folder (or `directories.output`) |
+| `-o, --out <PATH>` | Output directory. All M4B files are written flat into it | The `--root` folder. `directories.output` applies to batch runs only |
 | `-j, --parallel <N>` | Number of audiobooks processed at once (1-8 on the command line; the config value is clamped to 1-16) | `2` (`processing.parallel_workers`) |
 | `--force` | Reprocess folders that already contain M4B files | `false` |
-| `--dry-run` | Analyze and list the books without creating files | `false` |
+| `--dry-run` | List the books without converting them. Tracks are not analyzed, so durations show as 0.0 min, and an embedded cover may be extracted to `.extracted_cover.jpg` in the book folder | `false` |
 | `--quality <PRESET>` | Quality preset (see below) | `source` |
 | `--aac-encoder <ENCODER>` | `auto`, `aac_at`, `libfdk_aac`, `aac`, `aac_mf` (see below) | `auto` (`advanced.aac_encoder`) |
 | `--keep-temp` | Keep temporary files for debugging | `false` |
@@ -54,6 +54,8 @@ Folders that already contain an M4B file are skipped unless you pass `--force` (
 | `maximum` | 256kbps | 48000Hz | Stereo |
 | `source` | Auto-detect from source files | Auto | Auto |
 
+Presets and `--aac-encoder` apply only when a book is transcoded. AAC and ALAC books that qualify for [copy mode](Troubleshooting#faq) are copied unchanged, whatever `--quality` says.
+
 With `source` (or no preset), lossy sources keep their bitrate, lossless sources (FLAC, etc.) are capped at 192 kbps stereo or 128 kbps mono, and surround sources are downmixed to stereo.
 
 **AAC encoders:** `auto` picks `aac_at` (Apple Silicon) when available, then `libfdk_aac`, then FFmpeg's native `aac`. `aac_mf` (Windows Media Foundation) is never auto-selected; use it only by passing it explicitly.
@@ -72,17 +74,17 @@ audiobook-forge build --root /audiobooks --dry-run
 # Batch into a separate output folder
 audiobook-forge build --root /audiobooks --out /audiobooks-m4b --parallel 4
 
-# Force high quality
+# High quality for books that need transcoding
 audiobook-forge build --root /audiobooks --quality high
 ```
 
 ### How books are found and named
 
-- Each folder under `--root` with audio files is one book. The output file is named after the folder (`<folder name>.m4b`), exactly as written, including any `[ASIN]` in the name.
+- Each folder with audio files up to two levels below `--root` (e.g. `Author/Title`) is one book. The output file is named after the folder (`<folder name>.m4b`), exactly as written, including any `[ASIN]` in the name.
 - A book folder with no audio of its own whose only audio subfolder has a generic name (`MP3`, `M4A`, `M4B`, `AAC`, `FLAC`, `OGG`, `Audio`, `Audiobook`, `Files`, `Tracks`, or a lone `CD 1`/`Disc 1`) is named after the book folder, not the subfolder.
 - Disc folders are folded into one book when the parent has no audio of its own and every subfolder is a disc/part folder of the same shape: `CD1`, `Disc 2`, `Disk 3`, `Part 4`, `Pt. 5`, the same wording behind a prefix shared by all siblings (`Title - Disc 01`), or bare numbers (`01`, `02`). The numbers must form a complete `1..n` set. Otherwise each subfolder stays a separate book (e.g. `Author/Book One`, `Author/Book Two`).
 - All books in a run write into the same output directory. Books whose output names collide (case-insensitive) all fail up front with a message asking you to rename one of the folders; nothing is overwritten.
-- Chapters are generated from the files (one chapter per track), or from a CUE sheet for single-file books, and injected with FFmpeg. The chapter count is verified in the finished file.
+- Chapters are generated from the files (one chapter per track), or from a CUE sheet for single-file books (or any book when `chapter_source` is `cue`), and injected with FFmpeg. The chapter count is verified in the finished file.
 
 > **Tip:** use `--out` with a folder outside `--root`. With the default output, the M4B files land in the root itself, and a later `build --root` on that root sees audio directly in it and treats the whole library as a single book.
 
@@ -105,7 +107,7 @@ audiobook-forge match [OPTIONS]
 | `--auto` | Apply the top-ranked match (non-interactive, regardless of confidence) |
 | `--region <REGION>` | Audible region (default: `us`; an invalid value is an error) |
 | `--keep-cover` | Keep existing cover art |
-| `--dry-run` | Show matches without applying |
+| `--dry-run` | Show matches without applying. Details typed by hand when nothing is found **are** written |
 
 `--file` and `--dir` cannot be combined.
 
@@ -175,7 +177,7 @@ See [Metadata](Metadata) for full documentation.
 
 ### `organize` — Organize Library
 
-Move book folders that contain an M4B into an `M4B/` folder and folders with unconverted audio into `To_Convert/`. Loose files in the root are not moved. Folder names come from `organization.m4b_folder` and `organization.convert_folder`.
+Move book folders that contain an M4B into an `M4B/` folder and folders with unconverted audio, or with M4B parts that can be merged, into `To_Convert/`. Loose files in the root are not moved. Folder names come from `organization.m4b_folder` and `organization.convert_folder`.
 
 ```bash
 audiobook-forge organize -r <PATH> [--dry-run] [--verbose]
@@ -186,7 +188,7 @@ audiobook-forge organize --root /audiobooks
 audiobook-forge organize --root /audiobooks --dry-run  # Preview only
 ```
 
-Note that `build` writes M4B files to the output directory, not into the source folders, so after a build the source folders still count as unconverted and `organize` would move them to `To_Convert/`.
+Note that a batch `build` writes M4B files to the output directory, not into the source folders, so after a build the source folders still count as unconverted and `organize` would move them to `To_Convert/`. A single-book build without `--out` puts the M4B in the book folder, which then counts as converted.
 
 ---
 
@@ -197,7 +199,7 @@ audiobook-forge config init       # Create default config
 audiobook-forge config show       # Display current settings
 audiobook-forge config validate   # Check for errors
 audiobook-forge config path       # Show config file location
-audiobook-forge config edit       # Open in default editor
+audiobook-forge config edit       # Not implemented yet: prints the path
 ```
 
 See [Configuration](Configuration) for all options.

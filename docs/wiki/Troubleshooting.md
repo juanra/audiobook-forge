@@ -115,10 +115,10 @@ All books in a run write to the same output directory, so two folders that would
 ### Chapter Count Mismatch
 
 ```
-/path/to/Book.m4b has 10 chapters but 12 were written
+/path/to/output/.audiobook-forge-XXXXXX/Book.m4b has 10 chapters but 12 were written
 ```
 
-After writing chapters, the finished file is read back and its chapter count checked. A mismatch fails the book instead of producing a file with missing chapters. Run with `--verbose` and report it with the source files' format.
+After writing chapters, the finished file is read back and its chapter count checked. A mismatch fails the book instead of producing a file with missing chapters. The path is the temporary file the book was being built in. Run with `--verbose` and report it with the source files' format.
 
 ### FFmpeg Chapter Injection Failed
 
@@ -142,7 +142,7 @@ Merging M4B parts is a lossless copy, so every part must share sample rate, chan
 Unknown encoder 'xyz' in config, falling back to auto-detection
 ```
 
-`aac_encoder` (or `--aac-encoder`) must be one of `auto`, `aac_at`, `libfdk_aac`, `aac`, `aac_mf`; any other value falls back to `auto`. `aac_mf` (Windows Media Foundation) is never chosen by `auto` and supports only 44.1/48 kHz and 96 to 192 kbps, so the `low` preset (64 kbps, 22.05 kHz) and high source bitrates fall outside what it supports. Use `aac` in that case.
+`aac_encoder` (or `--aac-encoder`) must be one of `auto`, `aac_at`, `libfdk_aac`, `aac`, `aac_mf`. An unknown value in the config falls back to `auto`; an unknown `--aac-encoder` falls back to the config value. `aac_mf` (Windows Media Foundation) is never chosen by `auto` and supports only 44.1/48 kHz and 96 to 192 kbps, so the `low` preset (64 kbps, 22.05 kHz) and high source bitrates fall outside what it supports. Use `aac` in that case.
 
 ---
 
@@ -248,6 +248,8 @@ cp "$(audiobook-forge config path)" "$(audiobook-forge config path).backup"
 audiobook-forge config init --force
 ```
 
+If the file is not valid YAML, every command stops with the parse error, including these. Move or delete the file by hand (see [Configuration](Configuration) for its location) and run `audiobook-forge config init`.
+
 ---
 
 ## FAQ
@@ -256,16 +258,16 @@ audiobook-forge config init --force
 Yes, source files are never deleted. (`--delete-originals` is accepted but currently does nothing.)
 
 **Copy mode vs transcode mode?**
-Copy mode does lossless concatenation (fast). It is used when every track is AAC or ALAC with a matching format and the audio is mono or stereo. Everything else (MP3, FLAC, surround audio) is transcoded to AAC, preserving source quality; surround is downmixed to stereo.
+Copy mode does lossless concatenation (fast). It is used when every track is AAC or ALAC with the same codec, bitrate, sample rate and channels, and the audio is mono or stereo. Everything else (MP3, FLAC, surround audio) is transcoded to AAC, preserving source quality unless you pass `--quality`; surround is downmixed to stereo.
 
 **Can I cancel safely?**
-Yes, press Ctrl+C. A book only appears in the output folder once it is finished, so an existing M4B is never left half-written. You can delete the leftovers: `audiobook-forge-*` in your system temp directory and the hidden `.audiobook-forge-*` folders in the output folder.
+Yes, press Ctrl+C. A book only appears in the output folder once it is finished, so an existing M4B is never left half-written. You can delete the leftovers: `audiobook-forge-*` in your system temp directory, the hidden `.audiobook-forge-*` folders in the output folder, and `.extracted_cover.jpg` in the source book folder.
 
 **Windows support?**
 Yes, but dependencies must be installed manually. See [Installation](Installation).
 
 **Where are temp files?**
-`audiobook-forge-<book-name>-<random>` in the system temp directory: `/tmp` on Linux, `$TMPDIR` (under `/var/folders/`) on macOS, `%TEMP%` on Windows. Removed after a book succeeds unless `--keep-temp` is used. Left behind when a book fails or the run is interrupted.
+`audiobook-forge-<book-name>-<random>` (`audiobook-forge-merge-<book-name>-<random>` for M4B merges) in the system temp directory: `/tmp` on Linux, `$TMPDIR` (under `/var/folders/`) on macOS, `%TEMP%` on Windows. Removed after a book succeeds unless `--keep-temp` is used. Left behind when a book fails or the run is interrupted.
 
 The M4B itself is put together in a hidden `.audiobook-forge-<random>` folder inside the output folder, then moved into place. That folder is removed when a book succeeds or fails, and left behind only when the run is interrupted. While a book is being replaced, the disk holds both the old and the new version.
 
