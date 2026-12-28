@@ -76,9 +76,6 @@ which = "6.0"
 dirs = "5.0"
 num_cpus = "1.16"
 
-# Date/time
-chrono = "0.4"
-
 # Future utilities
 futures = "0.3"
 

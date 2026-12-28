@@ -222,7 +222,6 @@ Validation: Use `audiobook-forge check` to verify installation.
 - `tracing 0.1` - Structured logging
 - `which 6.0` - Executable lookup
 - `dirs 5.0` - Config directory paths
-- `chrono 0.4` - Date/time handling
 
 **Testing**:
 - `tempfile 3.8` - Temp files/directories

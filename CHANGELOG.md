@@ -29,7 +29,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Long Audible descriptions could crash the run**: a description over 4000 bytes
   was cut at a fixed byte, which panicked when that byte fell inside an accented or
   other multi-byte character.
-
 - **A failed or interrupted build could ruin an existing audiobook**: the M4B was
   written straight to its final name, so an error left a file without tags or
   chapters, or replaced a good one. Books, including merged M4B parts, are now
@@ -39,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sources were joined using their header durations, so a wrong one shifted the audio
   after it. Files are now encoded one at a time and joined afterwards, exactly like
   the parallel path.
+
+### Security
+- Upgraded `serde_json` to 1.0.157 and `url` to 2.5.9, clearing RUSTSEC-2026-0592,
+  RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
+- Removed `chrono`, which was unused and is no longer maintained (RUSTSEC-2026-0543).
 
 ### Reported by
 - [@christopherpross](https://github.com/christopherpross): the drifting chapter
