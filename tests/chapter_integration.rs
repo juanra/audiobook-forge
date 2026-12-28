@@ -243,11 +243,8 @@ async fn assert_chapters_follow_audio(parallel_encoding: bool) {
     let out = dir.path().join("out");
     let processor =
         Processor::with_options(false, AacEncoder::Native, parallel_encoding, 2, None).unwrap();
-    // CI has no AtomicParsley. Tagging runs after the chapters are written, so
-    // that one failure does not affect what is checked here.
-    if let Err(e) = processor.process_book(&book, &out, "files").await {
-        assert_eq!(e.to_string(), "Failed to inject metadata", "{e:?}");
-    }
+    // Needs AtomicParsley: a book that fails to be tagged is not left in `out`.
+    processor.process_book(&book, &out, "files").await.unwrap();
 
     let chapters = read_m4b_chapters(&out.join(book.get_output_filename()))
         .await

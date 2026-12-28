@@ -24,11 +24,12 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       # Several tests shell out to ffprobe/ffmpeg to probe real media, and the
-      # encoder test asserts that at least one AAC encoder is available.
-      - name: Install FFmpeg
+      # encoder test asserts that at least one AAC encoder is available. Tests that
+      # build a whole book also need AtomicParsley to tag it.
+      - name: Install FFmpeg and AtomicParsley
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg atomicparsley
           ffmpeg -version | head -1
 
       - name: Check formatting
