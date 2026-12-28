@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.13.1] - 2026-12-27
+
 ### Changed
 - **Rust 1.88 or later is required** and is now declared in `Cargo.toml`
   (`rust-version`). The locked dependencies already needed it; the docs said 1.85.
