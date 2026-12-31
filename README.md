@@ -8,8 +8,17 @@ A fast, multi-process Rust CLI that orchestrates FFmpeg to convert audiobook dir
 
 > **[Read the full documentation on the Wiki](https://github.com/juanra/audiobook-forge/wiki)** — installation, usage, configuration, metadata, and troubleshooting.
 
+## Prefer an app?
+
+[![Audiobook Forge for Mac](https://raw.githubusercontent.com/juanra/audiobook-forge-mac/main/docs/images/hero.webp)](https://github.com/juanra/audiobook-forge-mac)
+
+**[Audiobook Forge for Mac](https://github.com/juanra/audiobook-forge-mac)** does the same job in a window: drop in your folders, check the covers and chapters, and convert. It can also listen to how each chapter begins and suggest its real name, right on your Mac.
+
+It is free and open source, and needs macOS 26 or later. This command line tool is still the one for Linux, Windows, servers and scripts.
+
 ## Table of Contents
 
+- [Prefer an app?](#prefer-an-app)
 - [Why Audiobook Forge?](#why-audiobook-forge)
 - [Features](#features)
 - [Installation](#installation)
